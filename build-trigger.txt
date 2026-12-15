@@ -1,1 +1,1 @@
-2026-12-15 v0.9.46 full build requested: fix background foreground-service notification updates, release completed reference memory, and immediate stop-wait feedback.
+2026-12-15 v0.9.47 full build requested: update running foreground notification via active service instance to satisfy Android Lint.

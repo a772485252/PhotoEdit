@@ -442,7 +442,7 @@ class AiViewModel(application: Application) : AndroidViewModel(application) {
         if (activeForegroundTasks == 0) {
             GenerationForegroundService.stop(getApplication())
         } else {
-            runCatching { GenerationForegroundService.updateCount(getApplication(), activeForegroundTasks) }
+            runCatching { GenerationForegroundService.updateCount(activeForegroundTasks) }
         }
     }
 

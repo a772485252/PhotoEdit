@@ -12,8 +12,8 @@ android {
         applicationId = "com.photoedit.app"
         minSdk = 26
         targetSdk = 35
-        versionCode = 58
-        versionName = "0.9.46"
+        versionCode = 59
+        versionName = "0.9.47"
     }
 
     // Android user-home can differ on CI; never rely on the implicit debug key path.

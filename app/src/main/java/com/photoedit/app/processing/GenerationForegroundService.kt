@@ -27,6 +27,7 @@ class GenerationForegroundService : Service() {
             setReferenceCounted(false)
             acquire(30 * 60 * 1000L)
         }
+        runningInstance = this
         startForeground(NOTIFICATION_ID, buildNotification(this))
     }
 
@@ -39,6 +40,7 @@ class GenerationForegroundService : Service() {
     override fun onBind(intent: Intent?): IBinder? = null
 
     override fun onDestroy() {
+        if (runningInstance === this) runningInstance = null
         wakeLock?.let { if (it.isHeld) it.release() }
         wakeLock = null
         super.onDestroy()
@@ -62,6 +64,7 @@ class GenerationForegroundService : Service() {
         private const val CHANNEL_ID = "photoedit_image_generation"
         private const val NOTIFICATION_ID = 4201
         private const val EXTRA_ACTIVE_COUNT = "active_count"
+        @Volatile private var runningInstance: GenerationForegroundService? = null
 
         private fun buildNotification(context: Context, activeCount: Int = 1): Notification {
             val openApp = PendingIntent.getActivity(
@@ -104,9 +107,10 @@ class GenerationForegroundService : Service() {
             else context.startService(intent)
         }
 
-        fun updateCount(context: Context, activeCount: Int) {
-            val manager = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
-            manager.notify(NOTIFICATION_ID, buildNotification(context, activeCount.coerceAtLeast(1)))
+        fun updateCount(activeCount: Int) {
+            runningInstance?.let { service ->
+                service.startForeground(NOTIFICATION_ID, buildNotification(service, activeCount.coerceAtLeast(1)))
+            }
         }
 
         fun stop(context: Context) {
