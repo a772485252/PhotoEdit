@@ -1,22 +1,26 @@
-# APIPod image provider
+# PhotoEdit — APIPod Image Provider
 
-AI 图片 → top settings → APIPod (paid). Enter/save a separately created APIPod Key on the phone. Default free Horde remains available; no automatic switch to APIPod. No provider credentials reused.
+APIPod is the sole active cloud image provider in `AI 图片`. Enter and save your APIPod API Key on-device (stored in Android Keystore AES-GCM encrypted `apipod_private` storage, shared with APIPod chat).
 
-Text generation uses z-image-spicy; optional Pro uses z-image-spicy-pro. A selected photo or continue-editing result uses qwen-image-edit-spicy, with its separate indicative price shown before Generate. APIPod controls native output size, unlike Horde fixed512. One PNG reference is fit to max1024, encoded as a data URI and persisted by APIPod as an asset. Prompt rewriting disabled on generation; no extra prompt-assistant API request. Max2000 characters validated before submission without truncation.
+## Models & Indicative Pricing
+- Text-to-image: `z-image-spicy` (default, indicative `$0.015`/request) or optional Pro `z-image-spicy-pro` (indicative `$0.025`/request).
+- Reference-image editing / Continue Editing: `qwen-image-edit-spicy` (indicative `$0.04`/request).
+- Prices reviewed 2026-11-05 from public model pages; actual settlement is controlled by APIPod (`usage.cost` displayed when returned). No fabricated balance or quota.
+- Reference PNG is scaled to max 1024px longest edge, encoded as a data URI (persisted by APIPod as an asset), and max prompt length is 2000 characters validated before submission without truncation. Prompt rewriting (`prompt_extend`) is disabled.
+- Region note: APIPod model pages state these Spicy routes are unavailable in mainland China, Hong Kong, and Macau. VPN access is not guaranteed, and no region-bypass/proxy logic is implemented.
 
-Official page prices reviewed2026-11-05: $0.015 / $0.025 generation, $0.04 editing. Actual completed usage.cost shown when available. No fabricated remaining balance. APIPod model pages state these routes are unavailable in mainland China, Hong Kong and Macau. A VPN is not a guarantee of eligibility/access; no app proxy, location spoofing or region-bypass logic is added. Platform/model policies apply.
+## Async Operation & Concurrency
+- Up to 4 concurrent in-page image tasks (`ApiPodRules.MAX_CONCURRENT_TASKS = 4`) can run simultaneously; each task is an independent paid operation.
+- Each task prepares its exact request body, key snapshot, and UUID `Idempotency-Key` before `POST /v1/images/generations`, retains `task_id`, and polls `GET /v1/images/status/{id}` with bounded backoff/jitter.
+- No automatic POST retries. Ambiguous/network/timeout failures retain the task in `PENDING` state so “继续查询” reuses the same `ApiPodOperation` without creating a duplicate charge. Definitive 4xx submission failures and terminal platform failures/cancellations clear the pending handle.
+- “停止本机等待” pauses local polling only. “结束本地跟踪…” requires confirmation and does not cancel or refund the platform task.
+- All task handles and image results stay in ViewModel memory (protected during screen-off via `GenerationForegroundService` active-task ref-counting); process termination discards pending handles. Result downloads never forward API credentials and disallow redirects or private/local addresses.
 
-Operation: prepare exact body + Key + UUID idempotency key before submit; POST /v1/images/generations; retain task_id; GET /v1/images/status/{id} with same account Key. Unknown POST outcome retains original operation; Continue replays same idempotent body/key. Known4xx create rejection allows correction. Successful-task download failure retains ID for retrieval without regeneration. Terminal failed/cancelled clears pending state. No automatic POST retry. Polling uses bounded interval/jitter and stops on errors, which can be manually resumed.
-
-Stop waiting affects only local polling. End local tracking requires confirmation and does not cancel/refund server task. No cancellation endpoint is documented, so none is claimed. Process exit discards operation handles/history; check platform records before another submission. No request bodies, photos or credentials logged. Result downloads never receive API auth headers.
-
-Validation needed on device/account: Key save/clear/restart; each generation mode; reference/continue editing effective source; settled cost; network interruption before/after ID; stop/resume; end-tracking dialog; region/auth/balance errors; signed update and all provider regressions.
-
-Sources:
+## Official References
 - https://docs.apipod.ai/endpoint-conventions
 - https://docs.apipod.ai/asynchronous-tasks
 - https://docs.apipod.ai/query-image-task
-- https://docs.apipod.ai/openai-image-sync (data-URI asset persistence)
+- https://docs.apipod.ai/openai-image-sync
 - https://docs.apipod.ai/error-codes
 - https://www.apipod.ai/models/qwen-image-spicy/qwen-image-edit-spicy
 - https://www.apipod.ai/models/qwen-image-spicy/z-image-spicy

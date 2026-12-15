@@ -1,1 +1,1 @@
-2026-12-15 v0.9.42 full build requested: compact AI image layout and same-page concurrent task cards.
+2026-12-15 v0.9.43 full build requested: compact AI image layout, concurrent task cards, and documentation cleanup.
