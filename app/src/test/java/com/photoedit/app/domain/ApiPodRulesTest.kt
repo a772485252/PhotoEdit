@@ -4,12 +4,18 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class ApiPodRulesTest {
-    @Test fun referenceAlwaysUsesEditContractAndItsPrice() {
-        assertEquals("qwen-image-edit-spicy", ApiPodRules.model(true, false))
-        assertEquals("qwen-image-edit-spicy", ApiPodRules.model(true, true))
-        assertEquals("0.04", ApiPodRules.estimate(true, true))
-        assertEquals("z-image-spicy", ApiPodRules.model(false, false))
-        assertEquals("z-image-spicy-pro", ApiPodRules.model(false, true))
+    @Test fun routeModelsAndEstimatesMatchOfficialContracts() {
+        assertEquals("qwen-image-edit-spicy", ApiPodRules.model(ApiPodImageRoute.Z_IMAGE_QWEN, true))
+        assertEquals("qwen-image-edit-spicy", ApiPodRules.model(ApiPodImageRoute.Z_IMAGE_PRO_QWEN, true))
+        assertEquals("0.04", ApiPodRules.estimate(ApiPodImageRoute.Z_IMAGE_PRO_QWEN, true))
+        assertEquals("z-image-spicy", ApiPodRules.model(ApiPodImageRoute.Z_IMAGE_QWEN, false))
+        assertEquals("z-image-spicy-pro", ApiPodRules.model(ApiPodImageRoute.Z_IMAGE_PRO_QWEN, false))
+        assertEquals("seedream-5.5-spicy", ApiPodRules.model(ApiPodImageRoute.SEEDREAM_SPICY, false))
+        assertEquals("seedream-5.5-spicy-edit", ApiPodRules.model(ApiPodImageRoute.SEEDREAM_SPICY, true))
+        assertEquals("0.02", ApiPodRules.estimate(ApiPodImageRoute.SEEDREAM_SPICY, false))
+        assertEquals("0.028", ApiPodRules.estimate(ApiPodImageRoute.SEEDREAM_SPICY, true))
+        assertEquals(ApiPodImageRoute.Z_IMAGE_PRO_QWEN, ApiPodRules.restoreRoute(null, true))
+        assertEquals(ApiPodImageRoute.Z_IMAGE_QWEN, ApiPodRules.restoreRoute("UNKNOWN", false))
     }
     @Test fun ambiguousSubmissionMustRetainOperation() {
         assertFalse(ApiPodRules.definitiveSubmissionFailure(504, ""))

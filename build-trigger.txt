@@ -1,1 +1,1 @@
-2026-12-15 v0.9.43 full build requested: compact AI image layout, concurrent task cards, and documentation cleanup.
+2026-12-15 v0.9.44 full build requested: Seedream 5.5 Spicy route and 1-tap AI image model switcher.

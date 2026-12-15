@@ -98,7 +98,7 @@ class MainActivity : ComponentActivity() {
                             onApiPodKey = aiViewModel::apiPodKey,
                             onSaveApiPodKey = aiViewModel::saveApiPodKey,
                             onClearApiPodKey = aiViewModel::clearApiPodKey,
-                            onApiPodPro = aiViewModel::apiPodPro
+                            onImageRoute = aiViewModel::selectImageRoute
                         ) else if (tab == 3) DressChangeScreen(dressChange, onChoose = {
                             dressPicker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
                         }, onMove = dressChangeViewModel::move, onRemove = dressChangeViewModel::remove, onExport = dressChangeViewModel::export, onSave = {

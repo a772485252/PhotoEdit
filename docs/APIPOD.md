@@ -3,9 +3,10 @@
 APIPod is the sole active cloud image provider in `AI 图片`. Enter and save your APIPod API Key on-device (stored in Android Keystore AES-GCM encrypted `apipod_private` storage, shared with APIPod chat).
 
 ## Models & Indicative Pricing
-- Text-to-image: `z-image-spicy` (default, indicative `$0.015`/request) or optional Pro `z-image-spicy-pro` (indicative `$0.025`/request).
-- Reference-image editing / Continue Editing: `qwen-image-edit-spicy` (indicative `$0.04`/request).
-- Prices reviewed 2026-11-05 from public model pages; actual settlement is controlled by APIPod (`usage.cost` displayed when returned). No fabricated balance or quota.
+- **Z-Image / Qwen Spicy** (default): text `z-image-spicy` (`$0.015`/request), edit `qwen-image-edit-spicy` (`$0.04`/request).
+- **Z-Image Pro / Qwen Spicy**: text `z-image-spicy-pro` (`$0.025`/request), edit `qwen-image-edit-spicy` (`$0.04`/request).
+- **Seedream 5.5 Spicy (1K)**: text `seedream-5.5-spicy` (`$0.02`/request, `resolution = "1K"`), edit `seedream-5.5-spicy-edit` (`$0.028`/request for 1K single reference, `resolution = "1K"`, omits `aspect_ratio` to inherit reference ratio).
+- Prices reviewed from public APIPod model pages (Z-Image/Qwen 2026-11-05; Seedream 5.5 Spicy 2026-12-15); actual settlement is controlled by APIPod (`usage.cost` displayed when returned). No fabricated balance or quota.
 - Reference PNG is scaled to max 1024px longest edge, encoded as a data URI (persisted by APIPod as an asset), and max prompt length is 2000 characters validated before submission without truncation. Prompt rewriting (`prompt_extend`) is disabled.
 - Region note: APIPod model pages state these Spicy routes are unavailable in mainland China, Hong Kong, and Macau. VPN access is not guaranteed, and no region-bypass/proxy logic is implemented.
 

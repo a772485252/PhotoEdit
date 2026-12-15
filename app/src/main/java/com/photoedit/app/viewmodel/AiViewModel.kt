@@ -10,6 +10,7 @@ import com.photoedit.app.ai.ApiPodClient
 import com.photoedit.app.ai.ApiPodException
 import com.photoedit.app.ai.ApiPodOperation
 import com.photoedit.app.domain.AiRules
+import com.photoedit.app.domain.ApiPodImageRoute
 import com.photoedit.app.domain.ApiPodRules
 import com.photoedit.app.processing.GalleryWriter
 import com.photoedit.app.processing.GenerationForegroundService
@@ -44,7 +45,7 @@ data class ImageTask(
 // Token is in volatile ViewModel memory; never save UI state into a Bundle or logs.
 data class AiUiState(
     val apiPodKey: String = "",
-    val apiPodPro: Boolean = false,
+    val imageRoute: ApiPodImageRoute = ApiPodImageRoute.Z_IMAGE_QWEN,
     val prompt: String = "",
     val reference: Bitmap? = null,
     val referenceLabel: String? = null,
@@ -77,8 +78,11 @@ class AiViewModel(application: Application) : AndroidViewModel(application) {
         viewModelScope.launch {
             try {
                 val (_, apiPodKey) = withContext(Dispatchers.IO) { apiPodSettings.load() }
-                val pro = imagePreferences.getBoolean("apipod_pro", false)
-                _state.update { it.copy(apiPodKey = apiPodKey, apiPodPro = pro, initializing = false) }
+                val route = ApiPodRules.restoreRoute(
+                    imagePreferences.getString("apipod_image_route", null),
+                    imagePreferences.getBoolean("apipod_pro", false)
+                )
+                _state.update { it.copy(apiPodKey = apiPodKey, imageRoute = route, initializing = false) }
             } catch (error: Exception) {
                 val safe = if (error is IllegalArgumentException || error is java.io.IOException) error.message else "读取本地设置失败"
                 _state.update { it.copy(initializing = false, message = safe ?: "读取本地设置失败") }
@@ -90,10 +94,13 @@ class AiViewModel(application: Application) : AndroidViewModel(application) {
         if (_state.value.canEditKey) _state.update { it.copy(apiPodKey = value.trim()) }
     }
 
-    fun apiPodPro(value: Boolean) {
+    fun selectImageRoute(route: ApiPodImageRoute) {
         if (!_state.value.initializing) {
-            _state.update { it.copy(apiPodPro = value) }
-            imagePreferences.edit().putBoolean("apipod_pro", value).apply()
+            _state.update { it.copy(imageRoute = route) }
+            imagePreferences.edit()
+                .putString("apipod_image_route", route.name)
+                .putBoolean("apipod_pro", route == ApiPodImageRoute.Z_IMAGE_PRO_QWEN)
+                .apply()
         }
     }
 
@@ -203,10 +210,10 @@ class AiViewModel(application: Application) : AndroidViewModel(application) {
         val taskId = nextTaskId++
         val reference = state.reference
         val hasReference = reference != null
-        val model = ApiPodRules.model(hasReference, state.apiPodPro)
-        val estimate = ApiPodRules.estimate(hasReference, state.apiPodPro)
+        val routeSnapshot = state.imageRoute
+        val model = ApiPodRules.model(routeSnapshot, hasReference)
+        val estimate = ApiPodRules.estimate(routeSnapshot, hasReference)
         val keySnapshot = state.apiPodKey
-        val proSnapshot = state.apiPodPro
         val thumb = reference?.let { createThumbnail(it) }
 
         val task = ImageTask(
@@ -231,7 +238,7 @@ class AiViewModel(application: Application) : AndroidViewModel(application) {
 
         activeJobs[taskId] = viewModelScope.launch {
             try {
-                val operation = apiPodClient.prepare(keySnapshot, trimmedPrompt, reference, proSnapshot)
+                val operation = apiPodClient.prepare(keySnapshot, trimmedPrompt, reference, routeSnapshot)
                 pendingOperations[taskId] = operation
                 executeOperation(taskId, operation)
             } catch (error: CancellationException) {

@@ -1,12 +1,30 @@
 package com.photoedit.app.domain
 
+enum class ApiPodImageRoute(
+    val label: String,
+    val textModel: String,
+    val editModel: String,
+    val textEstimate: String,
+    val editEstimate: String
+) {
+    Z_IMAGE_QWEN("Z-Image / Qwen Spicy", ApiPodRules.STANDARD, ApiPodRules.EDIT, "0.015", "0.04"),
+    Z_IMAGE_PRO_QWEN("Z-Image Pro / Qwen Spicy", ApiPodRules.PRO, ApiPodRules.EDIT, "0.025", "0.04"),
+    SEEDREAM_SPICY("Seedream 5.5 Spicy（1K）", ApiPodRules.SEEDREAM_TEXT, ApiPodRules.SEEDREAM_EDIT, "0.02", "0.028")
+}
+
 object ApiPodRules {
     const val STANDARD = "z-image-spicy"
     const val PRO = "z-image-spicy-pro"
     const val EDIT = "qwen-image-edit-spicy"
+    const val SEEDREAM_TEXT = "seedream-5.5-spicy"
+    const val SEEDREAM_EDIT = "seedream-5.5-spicy-edit"
+    const val SEEDREAM_RESOLUTION = "1K"
     const val MAX_CONCURRENT_TASKS = 4
-    fun model(hasReference: Boolean, pro: Boolean) = if (hasReference) EDIT else if (pro) PRO else STANDARD
-    fun estimate(hasReference: Boolean, pro: Boolean) = if (hasReference) "0.04" else if (pro) "0.025" else "0.015"
+    fun model(route: ApiPodImageRoute, hasReference: Boolean) = if (hasReference) route.editModel else route.textModel
+    fun estimate(route: ApiPodImageRoute, hasReference: Boolean) = if (hasReference) route.editEstimate else route.textEstimate
+    fun restoreRoute(savedName: String?, legacyPro: Boolean): ApiPodImageRoute =
+        savedName?.let { runCatching { ApiPodImageRoute.valueOf(it) }.getOrNull() }
+            ?: if (legacyPro) ApiPodImageRoute.Z_IMAGE_PRO_QWEN else ApiPodImageRoute.Z_IMAGE_QWEN
     fun validateKey(key: String) {
         require(key.isNotBlank() && key.length <= 512 && key.all { it.code in 33..126 }) { "请填写有效的 APIPod Key，不能包含空格或换行" }
     }

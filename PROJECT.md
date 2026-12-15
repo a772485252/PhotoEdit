@@ -4,14 +4,18 @@
 - A native Android application (Kotlin + Jetpack Compose + Material 3) for offline photo/short-video preparation and optional cloud AI image/text workflows. No WebView wrapper.
 - Minimum SDK 26 (Android 8.0), compile/target SDK 35, application ID `com.photoedit.app`.
 - Lightweight single-module MVVM structure (`ui/screens`, `ui/components`, `ui/theme`, `viewmodel`, `domain`, `processing`, `ai`). Keep processing parameters and domain rules separate from Android UI/Activity APIs so a future native iOS app can reuse them.
-- Source version: `0.9.43` / `versionCode 55` (pending build verification).
+- Source version: `0.9.44` / `versionCode 56` (previous successful build: `v0.9.43` / `versionCode 55`).
 
 ## Active Features (Four Bottom Destinations)
 1. **图片拆分 (Split — Offline)**
    - Equal-size grid splitting (`2x2`, `3x3`, `4x4`), centered remainder crop to preserve aspect ratio and identical tile dimensions, numbered left-to-right / top-to-bottom.
    - EXIF rotation/mirror normalization, bounded power-of-two decode (~8MP / max 4096px), manual PNG export to `Pictures/PhotoEdit` via MediaStore (`WRITE_EXTERNAL_STORAGE` requested on Android 8–9 only).
 2. **AI 图片 (APIPod)**
-   - Sole active image provider: APIPod (`z-image-spicy` / optional `z-image-spicy-pro` for text-to-image; `qwen-image-edit-spicy` for reference-image editing). Indicative public pricing (reviewed 2026-11-05): `$0.015` / `$0.025` / `$0.04` per request; actual charges follow platform settlement (`usage.cost` shown when returned).
+   - Sole active image provider: APIPod with three selectable Spicy routes (`ApiPodImageRoute`), switchable in 1 tap from the composer (`换模型 ▾`) or inside Settings:
+     - `Z-Image / Qwen Spicy` (default): `z-image-spicy` (`$0.015`) / `qwen-image-edit-spicy` (`$0.04`).
+     - `Z-Image Pro / Qwen Spicy`: `z-image-spicy-pro` (`$0.025`) / `qwen-image-edit-spicy` (`$0.04`).
+     - `Seedream 5.5 Spicy（1K）`: `seedream-5.5-spicy` (`$0.02`) / `seedream-5.5-spicy-edit` (`$0.028` for 1K single reference, sending `resolution = "1K"`).
+     - Public prices are indicative; actual charges follow platform settlement (`usage.cost` shown when returned). Legacy `apipod_pro` preference migrates automatically to `Z_IMAGE_PRO_QWEN`.
    - Async `POST /v1/images/generations` with per-operation `Idempotency-Key` + `GET /v1/images/status/{id}` polling; no automatic POST retries or provider failover.
    - Compact single-row bottom composer (`+` reference button + bounded input + Generate) and larger in-feed previews (up to `460dp`, tap for fullscreen pinch-to-zoom).
    - Same-page concurrent task cards (`ApiPodRules.MAX_CONCURRENT_TASKS = 4`). Submitting appends an independent `ImageTask` and immediately clears the composer for the next prompt/reference; completed results are never silently attached as the next reference (explicit “继续编辑” required).

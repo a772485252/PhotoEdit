@@ -3,6 +3,7 @@ package com.photoedit.app.ai
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.util.Base64
+import com.photoedit.app.domain.ApiPodImageRoute
 import com.photoedit.app.domain.ApiPodRules
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.currentCoroutineContext
@@ -29,12 +30,17 @@ class ApiPodOperation(val key: String, val prompt: String, val referenceUsed: Bo
 data class ApiPodResult(val image: Bitmap, val costUsd: Double?)
 
 class ApiPodClient {
-    suspend fun prepare(key: String, prompt: String, reference: Bitmap?, pro: Boolean): ApiPodOperation = withContext(Dispatchers.IO) {
+    suspend fun prepare(key: String, prompt: String, reference: Bitmap?, route: ApiPodImageRoute): ApiPodOperation = withContext(Dispatchers.IO) {
         ApiPodRules.validateKey(key)
         ApiPodRules.validatePrompt(prompt)
-        val json = JSONObject().put("model", ApiPodRules.model(reference != null, pro)).put("prompt", prompt)
+        val json = JSONObject().put("model", ApiPodRules.model(route, reference != null)).put("prompt", prompt)
         if (reference == null) {
-            json.put("aspect_ratio", "1:1").put("prompt_extend", false)
+            json.put("aspect_ratio", "1:1")
+            if (route == ApiPodImageRoute.SEEDREAM_SPICY) {
+                json.put("resolution", ApiPodRules.SEEDREAM_RESOLUTION)
+            } else {
+                json.put("prompt_extend", false)
+            }
         } else {
             val scale = minOf(1f, 1024f / maxOf(reference.width, reference.height))
             val scaled = Bitmap.createScaledBitmap(reference, (reference.width * scale).toInt().coerceAtLeast(1),
@@ -44,6 +50,9 @@ class ApiPodClient {
             finally { if (scaled !== reference) scaled.recycle() }
             require(stream.size() <= 5 * 1024 * 1024) { "APIPod 参考图过大，请先压缩后再试" }
             json.put("image_urls", JSONArray().put("data:image/png;base64," + Base64.encodeToString(stream.toByteArray(), Base64.NO_WRAP)))
+            if (route == ApiPodImageRoute.SEEDREAM_SPICY) {
+                json.put("resolution", ApiPodRules.SEEDREAM_RESOLUTION)
+            }
         }
         ApiPodOperation(key, prompt, reference != null, json.toString())
     }

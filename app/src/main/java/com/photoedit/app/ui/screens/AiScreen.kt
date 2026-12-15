@@ -13,6 +13,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
@@ -28,6 +29,7 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
@@ -36,6 +38,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
+import com.photoedit.app.domain.ApiPodImageRoute
 import com.photoedit.app.domain.ApiPodRules
 import com.photoedit.app.ui.components.PhotoPreview
 import com.photoedit.app.viewmodel.AiUiState
@@ -61,19 +64,20 @@ fun AiScreen(
     onApiPodKey: (String) -> Unit,
     onSaveApiPodKey: () -> Unit,
     onClearApiPodKey: () -> Unit,
-    onApiPodPro: (Boolean) -> Unit
+    onImageRoute: (ApiPodImageRoute) -> Unit
 ) {
     val context = LocalContext.current
     val history = rememberLazyListState()
     var showSettings by remember { mutableStateOf(false) }
+    var showModelPicker by remember { mutableStateOf(false) }
     var showReference by remember { mutableStateOf(false) }
     var enlargedResult by remember { mutableStateOf<Bitmap?>(null) }
     var confirmAbandonTaskId by remember { mutableStateOf<Long?>(null) }
     var previousTaskCount by remember { mutableIntStateOf(state.tasks.size) }
 
     val hasReference = state.reference != null
-    val apiPodModel = ApiPodRules.model(hasReference, state.apiPodPro)
-    val apiPodEstimate = ApiPodRules.estimate(hasReference, state.apiPodPro)
+    val apiPodModel = ApiPodRules.model(state.imageRoute, hasReference)
+    val apiPodEstimate = ApiPodRules.estimate(state.imageRoute, hasReference)
     val hasKey = state.apiPodKey.isNotBlank()
     val runningCount = state.runningCount
     val pendingCount = state.pendingCount
@@ -114,6 +118,35 @@ fun AiScreen(
             }
         )
     }
+    if (showModelPicker) {
+        AlertDialog(
+            onDismissRequest = { showModelPicker = false },
+            title = { Text("选择生图模型路线") },
+            text = {
+                Column(
+                    Modifier.fillMaxWidth().verticalScroll(rememberScrollState()),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Text(
+                        "仅影响后续新提交的任务，不影响进行中任务。标价为公开参考估价，实际以平台结算为准。",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    ImageRouteRadioList(
+                        selected = state.imageRoute,
+                        enabled = !state.initializing,
+                        onSelect = { route ->
+                            onImageRoute(route)
+                            showModelPicker = false
+                        }
+                    )
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = { showModelPicker = false }) { Text("关闭") }
+            }
+        )
+    }
     if (showSettings) {
         Dialog(onDismissRequest = { showSettings = false }) {
             Surface(shape = MaterialTheme.shapes.large) {
@@ -124,7 +157,7 @@ fun AiScreen(
                 ) {
                     Text("图片生成设置", style = MaterialTheme.typography.titleLarge)
                     Text("APIPod", style = MaterialTheme.typography.titleSmall)
-                    Text("按次付费，不是免费额度。文生图约 $0.015/次，Pro 约 $0.025/次，参考图编辑约 $0.04/次；实际以平台价格与结算为准。", style = MaterialTheme.typography.bodySmall)
+                    Text("按次付费，不是免费额度。公开参考价：Z-Image 文生图约 $0.015（Pro 约 $0.025）、Qwen 编辑约 $0.04；Seedream 5.5 Spicy 1K 文生图约 $0.02、单图编辑约 $0.028；实际以平台结算为准。", style = MaterialTheme.typography.bodySmall)
                     OutlinedTextField(
                         state.apiPodKey, onApiPodKey,
                         label = { Text("APIPod API Key") },
@@ -141,12 +174,14 @@ fun AiScreen(
                         TextButton(onClick = onClearApiPodKey, enabled = state.canEditKey) { Text("清除 Key") }
                     }
                     TextButton(onClick = { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://www.apipod.ai/"))) }) { Text("打开 APIPod 控制台") }
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Checkbox(state.apiPodPro, onApiPodPro, enabled = !state.initializing)
-                        Text("文生图使用 Pro", style = MaterialTheme.typography.bodyMedium)
-                    }
+                    Text("模型路线", style = MaterialTheme.typography.titleSmall)
+                    ImageRouteRadioList(
+                        selected = state.imageRoute,
+                        enabled = !state.initializing,
+                        onSelect = onImageRoute
+                    )
                     Text("本次模型：$apiPodModel", style = MaterialTheme.typography.bodySmall)
-                    Text("无参考图使用 Z-Image；有参考图或继续编辑时使用 Qwen Image Edit。上传图片最长边 1024 像素，编辑输出跟随主图；文生图尺寸由模型决定。", style = MaterialTheme.typography.bodySmall)
+                    Text("上传参考图最长边 1024 像素，编辑输出默认跟随参考图比例；文生图默认 1:1（Seedream 路线使用 1K 档）。", style = MaterialTheme.typography.bodySmall)
                     Text("支持同页连续提交，同时最多运行 ${ApiPodRules.MAX_CONCURRENT_TASKS} 个任务，每个任务独立计费。不会自动重试。", style = MaterialTheme.typography.bodySmall)
                     Text("Spicy 路线面向成年人，平台明确不向中国大陆、香港、澳门开放。VPN 不保证账号或模型可用；请先确认地区资格。平台与上游内容规则仍生效。", style = MaterialTheme.typography.bodySmall)
                     Text("点击生成才会向 APIPod 发送提示词和参考图。人物一致性需以结果为准。", style = MaterialTheme.typography.bodySmall)
@@ -274,6 +309,11 @@ fun AiScreen(
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             modifier = Modifier.weight(1f)
                         )
+                        TextButton(
+                            onClick = { showModelPicker = true },
+                            enabled = !state.initializing,
+                            contentPadding = PaddingValues(horizontal = 6.dp, vertical = 0.dp)
+                        ) { Text("换模型 ▾") }
                         if (!hasKey && !state.initializing) {
                             TextButton(
                                 onClick = { showSettings = true },
@@ -473,6 +513,45 @@ private fun ImageTaskCard(
                         TextButton(onClick = onReusePrompt) { Text("填回输入框") }
                         TextButton(onClick = onRemove) { Text("移除") }
                     }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun ImageRouteRadioList(
+    selected: ApiPodImageRoute,
+    enabled: Boolean,
+    onSelect: (ApiPodImageRoute) -> Unit
+) {
+    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        ApiPodImageRoute.entries.forEach { route ->
+            Row(
+                Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(10.dp))
+                    .selectable(
+                        selected = route == selected,
+                        enabled = enabled,
+                        role = Role.RadioButton,
+                        onClick = { onSelect(route) }
+                    )
+                    .padding(vertical = 6.dp, horizontal = 4.dp),
+                verticalAlignment = Alignment.Top
+            ) {
+                RadioButton(
+                    selected = route == selected,
+                    onClick = null,
+                    enabled = enabled
+                )
+                Column(Modifier.weight(1f).padding(start = 8.dp)) {
+                    Text(route.label, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium)
+                    Text(
+                        "文生图：${route.textModel} · 约 \$${route.textEstimate} ｜ 编辑：${route.editModel} · 约 \$${route.editEstimate}",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
                 }
             }
         }
