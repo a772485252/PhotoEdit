@@ -59,8 +59,10 @@ Build a genuine native Android application for photo processing and short-form v
 - Keep the local UI skill and UI_DESIGN.md consistent; the skill describes the design method and UI_DESIGN.md records current shared interaction patterns.
 
 ## Proportionate implementation and tests (mandatory)
+- **不过度修改：** 只修改完成当前请求直接必需的文件与逻辑。不做顺手重构、不扩大改动范围、不无故改动未涉及的页面、设置弹窗、接口或数据结构；除非用户要求，不顺带重写周边代码。
+- **不过度测试：** 保留已有关键域测试即可。纯文案、样式、布局或直白控制流改动不新增机械测试、截图测试或大范围 mock；仅在核心业务/计费/外部边界规则确有变化且存在明确回归风险时补充极简定点测试，不为“覆盖完整”而扩写测试。
 - Do not add speculative defensive code, repeated internal validation, automatic retries, fallback frameworks, or routine confirmation dialogs. Keep checks that protect real external-input boundaries, resource limits and duplicate paid submissions.
-- Keep the existing critical domain tests. Pure wording/style/layout changes do not require new tests that mirror code, snapshot suites or broad mocks. Add a focused test only when a changed business rule or concrete regression warrants it; do not expand the test surface for completeness alone.
+- Keep the existing critical domain tests. When behavior or model defaults change, update affected focused tests without deleting valid assertions.
 
 ## Token 与工具使用效率（mandatory）
 - 新会话仍按连续性规则读取项目规则与当前进度；同一会话中，未变化且已经读过的文件和已核实结果直接复用，不反复整篇读取。

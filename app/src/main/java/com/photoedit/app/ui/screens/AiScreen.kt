@@ -5,12 +5,12 @@ import android.graphics.Bitmap
 import android.net.Uri
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
-import androidx.compose.foundation.gestures.detectTransformGestures
-import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.gestures.detectTransformGestures
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -20,44 +20,74 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import com.photoedit.app.domain.ApiPodRules
 import com.photoedit.app.ui.components.PhotoPreview
 import com.photoedit.app.viewmodel.AiUiState
+import com.photoedit.app.viewmodel.ImageTask
+import com.photoedit.app.viewmodel.ImageTaskStatus
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
-fun AiScreen(state: AiUiState, onPrompt: (String) -> Unit,
-             onChoose: () -> Unit, onRemove: () -> Unit, onGenerate: () -> Unit, onSaveImage: () -> Unit,
- onNewSession: () -> Unit, onUseTurn: (Int) -> Unit, onContinue: (Boolean) -> Unit,
- onApiPodKey: (String) -> Unit, onSaveApiPodKey: () -> Unit, onClearApiPodKey: () -> Unit,
- onApiPodPro: (Boolean) -> Unit, onStopApiPodWaiting: () -> Unit, onAbandonApiPodTracking: () -> Unit) {
+fun AiScreen(
+    state: AiUiState,
+    onPrompt: (String) -> Unit,
+    onChoose: () -> Unit,
+    onRemove: () -> Unit,
+    onGenerate: () -> Unit,
+    onSaveTask: (Long) -> Unit,
+    onClearTasks: () -> Unit,
+    onUseTask: (Long) -> Unit,
+    onReusePrompt: (Long) -> Unit,
+    onRemoveTask: (Long) -> Unit,
+    onResumeTask: (Long) -> Unit,
+    onStopTask: (Long) -> Unit,
+    onAbandonTask: (Long) -> Unit,
+    onApiPodKey: (String) -> Unit,
+    onSaveApiPodKey: () -> Unit,
+    onClearApiPodKey: () -> Unit,
+    onApiPodPro: (Boolean) -> Unit
+) {
     val context = LocalContext.current
     val history = rememberLazyListState()
     var showSettings by remember { mutableStateOf(false) }
     var showReference by remember { mutableStateOf(false) }
     var enlargedResult by remember { mutableStateOf<Bitmap?>(null) }
-    val pendingTask = state.apiPodPending
-    val effectiveReference = (state.continueEditing && state.result != null) || state.reference != null
-    val apiPodModel = ApiPodRules.model(effectiveReference, state.apiPodPro)
-    val apiPodEstimate = ApiPodRules.estimate(effectiveReference, state.apiPodPro)
-    var confirmAbandon by remember { mutableStateOf(false) }
-    val editingEnabled = !state.busy && !pendingTask
-    val hasKey = state.apiPodKey.isNotBlank()
+    var confirmAbandonTaskId by remember { mutableStateOf<Long?>(null) }
+    var previousTaskCount by remember { mutableIntStateOf(state.tasks.size) }
 
-    LaunchedEffect(state.turns.size) {
-        // One footer item always exists, including in an empty conversation.
-        history.animateScrollToItem(state.turns.size)
+    val hasReference = state.reference != null
+    val apiPodModel = ApiPodRules.model(hasReference, state.apiPodPro)
+    val apiPodEstimate = ApiPodRules.estimate(hasReference, state.apiPodPro)
+    val hasKey = state.apiPodKey.isNotBlank()
+    val runningCount = state.runningCount
+    val pendingCount = state.pendingCount
+    val canStartMore = runningCount < ApiPodRules.MAX_CONCURRENT_TASKS
+    val hasClearableTasks = state.tasks.any { it.status == ImageTaskStatus.COMPLETED || it.status == ImageTaskStatus.FAILED }
+    val canClear = hasClearableTasks || (runningCount == 0 && pendingCount == 0 && (state.prompt.isNotBlank() || hasReference))
+
+    LaunchedEffect(state.tasks.size) {
+        if (state.tasks.size > previousTaskCount && state.tasks.isNotEmpty()) {
+            history.animateScrollToItem(state.tasks.lastIndex)
+        }
+        previousTaskCount = state.tasks.size
     }
+
     if (showReference && state.reference != null) {
         Dialog(onDismissRequest = { showReference = false }) {
             Surface(shape = MaterialTheme.shapes.large) {
@@ -71,36 +101,55 @@ fun AiScreen(state: AiUiState, onPrompt: (String) -> Unit,
     enlargedResult?.let { image ->
         ZoomableResultDialog(image, onDismiss = { enlargedResult = null })
     }
-    if (confirmAbandon) {
-        AlertDialog(onDismissRequest = { confirmAbandon = false }, title = { Text("结束本地跟踪？") },
+    confirmAbandonTaskId?.let { taskId ->
+        AlertDialog(
+            onDismissRequest = { confirmAbandonTaskId = null },
+            title = { Text("结束 #$taskId 本地跟踪？") },
             text = { Text("这不会取消 APIPod 平台任务，也不会退费。平台任务可能仍在运行，请先在控制台核对，避免再次提交重复任务。") },
-            confirmButton = { TextButton(onClick = { confirmAbandon = false; onAbandonApiPodTracking() }) { Text("结束跟踪") } },
-            dismissButton = { TextButton(onClick = { confirmAbandon = false }) { Text("保留任务") } })
+            confirmButton = {
+                TextButton(onClick = { confirmAbandonTaskId = null; onAbandonTask(taskId) }) { Text("结束跟踪") }
+            },
+            dismissButton = {
+                TextButton(onClick = { confirmAbandonTaskId = null }) { Text("保留任务") }
+            }
+        )
     }
     if (showSettings) {
         Dialog(onDismissRequest = { showSettings = false }) {
             Surface(shape = MaterialTheme.shapes.large) {
-                Column(Modifier.fillMaxWidth().heightIn(max = 560.dp)
-                    .verticalScroll(rememberScrollState()).padding(20.dp),
-                    verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Column(
+                    Modifier.fillMaxWidth().heightIn(max = 560.dp)
+                        .verticalScroll(rememberScrollState()).padding(20.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
                     Text("图片生成设置", style = MaterialTheme.typography.titleLarge)
                     Text("APIPod", style = MaterialTheme.typography.titleSmall)
                     Text("按次付费，不是免费额度。文生图约 $0.015/次，Pro 约 $0.025/次，参考图编辑约 $0.04/次；实际以平台价格与结算为准。", style = MaterialTheme.typography.bodySmall)
-                    OutlinedTextField(state.apiPodKey, onApiPodKey, label = { Text("APIPod API Key") }, singleLine = true,
-                        enabled = editingEnabled, modifier = Modifier.fillMaxWidth(), visualTransformation = PasswordVisualTransformation())
+                    OutlinedTextField(
+                        state.apiPodKey, onApiPodKey,
+                        label = { Text("APIPod API Key") },
+                        singleLine = true,
+                        enabled = state.canEditKey,
+                        modifier = Modifier.fillMaxWidth(),
+                        visualTransformation = PasswordVisualTransformation()
+                    )
+                    if (!state.canEditKey && !state.initializing) {
+                        Text("有进行中或待查询任务时暂不可修改 Key。", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
                     Row {
-                        TextButton(onClick = onSaveApiPodKey, enabled = editingEnabled) { Text("保存 Key") }
-                        TextButton(onClick = onClearApiPodKey, enabled = editingEnabled) { Text("清除 Key") }
+                        TextButton(onClick = onSaveApiPodKey, enabled = state.canEditKey) { Text("保存 Key") }
+                        TextButton(onClick = onClearApiPodKey, enabled = state.canEditKey) { Text("清除 Key") }
                     }
                     TextButton(onClick = { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://www.apipod.ai/"))) }) { Text("打开 APIPod 控制台") }
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        Checkbox(state.apiPodPro, onApiPodPro, enabled = editingEnabled && !effectiveReference)
+                        Checkbox(state.apiPodPro, onApiPodPro, enabled = !state.initializing)
                         Text("文生图使用 Pro", style = MaterialTheme.typography.bodyMedium)
                     }
                     Text("本次模型：$apiPodModel", style = MaterialTheme.typography.bodySmall)
                     Text("无参考图使用 Z-Image；有参考图或继续编辑时使用 Qwen Image Edit。上传图片最长边 1024 像素，编辑输出跟随主图；文生图尺寸由模型决定。", style = MaterialTheme.typography.bodySmall)
+                    Text("支持同页连续提交，同时最多运行 ${ApiPodRules.MAX_CONCURRENT_TASKS} 个任务，每个任务独立计费。不会自动重试。", style = MaterialTheme.typography.bodySmall)
                     Text("Spicy 路线面向成年人，平台明确不向中国大陆、香港、澳门开放。VPN 不保证账号或模型可用；请先确认地区资格。平台与上游内容规则仍生效。", style = MaterialTheme.typography.bodySmall)
-                    Text("点击生成才会向 APIPod 发送提示词和参考图。不会自动重试。人物一致性需以结果为准。", style = MaterialTheme.typography.bodySmall)
+                    Text("点击生成才会向 APIPod 发送提示词和参考图。人物一致性需以结果为准。", style = MaterialTheme.typography.bodySmall)
                     state.message?.let { Text(it, style = MaterialTheme.typography.bodySmall) }
                     TextButton(onClick = { showSettings = false }, modifier = Modifier.align(Alignment.End)) { Text("完成") }
                 }
@@ -109,93 +158,320 @@ fun AiScreen(state: AiUiState, onPrompt: (String) -> Unit,
     }
 
     BoxWithConstraints(Modifier.fillMaxSize().imePadding()) {
-        val composerMaxHeight = maxHeight * 0.55f
+        val composerMaxHeight = maxHeight * 0.42f
         Column(Modifier.fillMaxSize()) {
-            Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-                TextButton(onClick = { showSettings = true }, modifier = Modifier.weight(1f)) {
-                    Text("APIPod · 图片设置 ▾", maxLines = 1, style = MaterialTheme.typography.titleSmall)
+            Row(
+                Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Column(Modifier.weight(1f)) {
+                    Text("AI 图片", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+                    val subtitle = buildString {
+                        append("APIPod")
+                        if (runningCount > 0 || pendingCount > 0) {
+                            if (runningCount > 0) append(" · 生成中 $runningCount/${ApiPodRules.MAX_CONCURRENT_TASKS}")
+                            if (pendingCount > 0) append(" · 待查询 $pendingCount")
+                        } else {
+                            append(" · $apiPodModel")
+                        }
+                    }
+                    Text(subtitle, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 2)
                 }
-                TextButton(onClick = onNewSession, enabled = editingEnabled) { Text("新会话") }
+                TextButton(onClick = onClearTasks, enabled = canClear) {
+                    Text(if (runningCount > 0 || pendingCount > 0) "清空已完成" else "清空记录")
+                }
+                TextButton(onClick = { showSettings = true }) { Text("设置") }
             }
             HorizontalDivider()
-            LazyColumn(state = history, modifier = Modifier.weight(1f).fillMaxWidth(),
-                contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
-                itemsIndexed(state.turns) { index, turn ->
-                    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                        Surface(Modifier.align(Alignment.End).widthIn(max = 320.dp),
-                            shape = RoundedCornerShape(18.dp), color = MaterialTheme.colorScheme.surfaceVariant) {
-                            SelectionContainer { Text(turn.prompt, Modifier.padding(12.dp)) }
-                        }
-                        PhotoPreview(turn.image, "第 ${index + 1} 次生成结果", Modifier.clickable { enlargedResult = turn.image })
-                        Text("点击图片可全屏查看、双指缩放", style = MaterialTheme.typography.labelSmall)
-                        turn.costUsd?.let { Text("平台结算：$" + it.toString(), style = MaterialTheme.typography.labelSmall) }
-                        Row {
-                            TextButton(onClick = { onUseTurn(index) }, enabled = editingEnabled) { Text("继续编辑") }
-                            if (index == state.turns.lastIndex) {
-                                TextButton(onClick = onSaveImage, enabled = !state.busy) { Text("保存图片") }
+
+            LazyColumn(
+                state = history,
+                modifier = Modifier.weight(1f).fillMaxWidth(),
+                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 12.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                if (state.tasks.isEmpty()) {
+                    item {
+                        Column(
+                            Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 20.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Text("想创作什么画面？", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold)
+                            Text(
+                                "输入描述，或点左下角 + 添加参考图。点击生成后可继续选新图、写新提示词，同时最多运行 ${ApiPodRules.MAX_CONCURRENT_TASKS} 个任务。",
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                            if (!hasKey && !state.initializing) {
+                                TextButton(onClick = { showSettings = true }, contentPadding = PaddingValues(0.dp)) {
+                                    Text("设置 APIPod Key")
+                                }
                             }
                         }
                     }
                 }
-                item {
-                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        if (state.turns.isEmpty() && !state.busy) {
-                            Text("想创作什么画面？", style = MaterialTheme.typography.titleLarge)
-                            Text("输入描述，或点 + 添加参考图。", style = MaterialTheme.typography.bodyMedium)
-                            if (!hasKey) TextButton(onClick = { showSettings = true }) { Text("设置 API Key") }
+                items(state.tasks, key = { it.id }) { task ->
+                    ImageTaskCard(
+                        task = task,
+                        saving = task.id in state.savingTaskIds,
+                        canStartMore = canStartMore,
+                        onPreview = { enlargedResult = it },
+                        onUseAsReference = { onUseTask(task.id) },
+                        onSave = { onSaveTask(task.id) },
+                        onReusePrompt = { onReusePrompt(task.id) },
+                        onRemove = { onRemoveTask(task.id) },
+                        onStop = { onStopTask(task.id) },
+                        onResume = { onResumeTask(task.id) },
+                        onAbandon = { confirmAbandonTaskId = task.id }
+                    )
+                }
+            }
+
+            Surface(tonalElevation = 2.dp, shape = RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp)) {
+                Column(
+                    Modifier.fillMaxWidth().heightIn(max = composerMaxHeight)
+                        .verticalScroll(rememberScrollState())
+                        .padding(horizontal = 12.dp, vertical = 8.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    state.message?.let {
+                        Text(it, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
+                    }
+                    state.reference?.let { reference ->
+                        Row(
+                            Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Image(
+                                reference.asImageBitmap(), "查看参考图",
+                                Modifier.size(40.dp).clip(RoundedCornerShape(8.dp)).clickable { showReference = true },
+                                contentScale = ContentScale.Crop
+                            )
+                            Text(
+                                state.referenceLabel ?: "已选参考图",
+                                style = MaterialTheme.typography.labelMedium,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.weight(1f)
+                            )
+                            TextButton(
+                                onClick = onChoose,
+                                enabled = !state.initializing && !state.loadingReference,
+                                contentPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp)
+                            ) { Text("更换") }
+                            TextButton(
+                                onClick = onRemove,
+                                enabled = !state.loadingReference,
+                                contentPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp)
+                            ) { Text("移除") }
                         }
-                        if (state.apiPodPending) {
-                            Text("原操作已保留，继续查询不会另建新的逻辑任务。", style = MaterialTheme.typography.bodySmall)
-                            if (state.busy) TextButton(onClick = onStopApiPodWaiting) { Text("停止本机等待") }
-                            else TextButton(onClick = { confirmAbandon = true }) { Text("结束本地跟踪…") }
+                    }
+                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                        Text(
+                            "${if (hasReference) "参考图编辑" else "文生图"} · $apiPodModel · 约 \$$apiPodEstimate/次（以平台结算为准）",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.weight(1f)
+                        )
+                        if (!hasKey && !state.initializing) {
+                            TextButton(
+                                onClick = { showSettings = true },
+                                contentPadding = PaddingValues(horizontal = 6.dp, vertical = 0.dp)
+                            ) { Text("设 Key") }
                         }
-                        if (state.busy) {
-                            LinearProgressIndicator(Modifier.fillMaxWidth())
-                            Text("正在处理…熄屏后会尝试继续；系统允许通知时会显示状态。", style = MaterialTheme.typography.bodySmall)
+                    }
+                    if (!canStartMore) {
+                        Text(
+                            "已有 ${ApiPodRules.MAX_CONCURRENT_TASKS} 个任务生成中，完成或停止任一任务后可继续提交",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.error
+                        )
+                    }
+                    Row(
+                        Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.Bottom,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        OutlinedButton(
+                            onClick = onChoose,
+                            enabled = !state.initializing && !state.loadingReference,
+                            shape = RoundedCornerShape(22.dp),
+                            contentPadding = PaddingValues(0.dp),
+                            modifier = Modifier
+                                .sizeIn(minWidth = 48.dp, minHeight = 48.dp)
+                                .semantics { contentDescription = if (hasReference) "更换参考图" else "添加参考图" }
+                        ) {
+                            Text(if (state.loadingReference) "…" else "+", style = MaterialTheme.typography.titleLarge)
                         }
-                        state.message?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.primary) }
+                        OutlinedTextField(
+                            value = state.prompt,
+                            onValueChange = onPrompt,
+                            placeholder = { Text(if (hasReference) "描述修改要求…" else "描述想生成的画面…") },
+                            minLines = 1,
+                            maxLines = 3,
+                            enabled = !state.initializing,
+                            shape = RoundedCornerShape(22.dp),
+                            modifier = Modifier.weight(1f)
+                        )
+                        Button(
+                            onClick = onGenerate,
+                            enabled = !state.initializing && !state.loadingReference && hasKey && canStartMore && state.prompt.isNotBlank(),
+                            shape = RoundedCornerShape(22.dp),
+                            contentPadding = PaddingValues(horizontal = 16.dp, vertical = 10.dp),
+                            modifier = Modifier.heightIn(min = 48.dp)
+                        ) {
+                            Text("生成")
+                        }
                     }
                 }
             }
-            // Bound the composer even on short screens/large fonts, so every action remains scrollable.
-            Surface(tonalElevation = 2.dp, shape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp)) {
-                Column(Modifier.fillMaxWidth().heightIn(max = composerMaxHeight)
-                    .verticalScroll(rememberScrollState()).padding(horizontal = 12.dp, vertical = 8.dp),
-                    verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    state.reference?.let { reference ->
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Image(reference.asImageBitmap(), "查看参考图", Modifier.size(52.dp).clickable { showReference = true },
-                                contentScale = ContentScale.Crop)
-                            Column(Modifier.weight(1f).padding(horizontal = 10.dp)) {
-                                Text("已添加参考图", style = MaterialTheme.typography.labelMedium)
-                                TextButton(onClick = onChoose, enabled = editingEnabled, contentPadding = PaddingValues(0.dp)) { Text("更换") }
-                            }
-                            TextButton(onClick = onRemove, enabled = editingEnabled) { Text("移除") }
+        }
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun ImageTaskCard(
+    task: ImageTask,
+    saving: Boolean,
+    canStartMore: Boolean,
+    onPreview: (Bitmap) -> Unit,
+    onUseAsReference: () -> Unit,
+    onSave: () -> Unit,
+    onReusePrompt: () -> Unit,
+    onRemove: () -> Unit,
+    onStop: () -> Unit,
+    onResume: () -> Unit,
+    onAbandon: () -> Unit
+) {
+    var promptExpanded by remember(task.id) { mutableStateOf(false) }
+    val statusLabel = when (task.status) {
+        ImageTaskStatus.RUNNING -> "生成中"
+        ImageTaskStatus.PENDING -> "待继续查询"
+        ImageTaskStatus.COMPLETED -> "已完成"
+        ImageTaskStatus.FAILED -> "未完成"
+    }
+    val statusColor = when (task.status) {
+        ImageTaskStatus.RUNNING -> MaterialTheme.colorScheme.primary
+        ImageTaskStatus.PENDING, ImageTaskStatus.FAILED -> MaterialTheme.colorScheme.error
+        ImageTaskStatus.COMPLETED -> MaterialTheme.colorScheme.onSurfaceVariant
+    }
+
+    OutlinedCard(Modifier.fillMaxWidth()) {
+        Column(Modifier.fillMaxWidth().padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    "#${task.id} · $statusLabel",
+                    style = MaterialTheme.typography.labelMedium,
+                    fontWeight = FontWeight.SemiBold,
+                    color = statusColor,
+                    modifier = Modifier.weight(1f)
+                )
+                Text(task.model, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.Top, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                task.referenceThumbnail?.let { thumb ->
+                    Image(
+                        thumb.asImageBitmap(), "本次参考图缩略图",
+                        Modifier.size(44.dp).clip(RoundedCornerShape(8.dp)),
+                        contentScale = ContentScale.Crop
+                    )
+                }
+                Column(Modifier.weight(1f)) {
+                    SelectionContainer {
+                        Text(
+                            task.prompt,
+                            style = MaterialTheme.typography.bodyMedium,
+                            maxLines = if (promptExpanded) Int.MAX_VALUE else 3,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                    if (task.prompt.length > 90 || task.prompt.count { it == '\n' } >= 2) {
+                        TextButton(
+                            onClick = { promptExpanded = !promptExpanded },
+                            contentPadding = PaddingValues(0.dp)
+                        ) { Text(if (promptExpanded) "收起提示词" else "展开提示词") }
+                    }
+                }
+            }
+
+            when (task.status) {
+                ImageTaskStatus.RUNNING -> {
+                    LinearProgressIndicator(Modifier.fillMaxWidth())
+                    Text(
+                        task.statusText ?: "正在处理…",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.primary
+                    )
+                    Text(
+                        "熄屏后会尝试继续；系统允许通知时会显示状态。",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    TextButton(onClick = onStop, contentPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp)) {
+                        Text("停止本机等待")
+                    }
+                }
+
+                ImageTaskStatus.PENDING -> {
+                    Text(
+                        task.statusText ?: "原操作已保留，继续查询不会另建新任务。",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.error
+                    )
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        FilledTonalButton(onClick = onResume, enabled = canStartMore) { Text("继续查询") }
+                        TextButton(onClick = onAbandon) { Text("结束本地跟踪…") }
+                    }
+                    if (!canStartMore) {
+                        Text(
+                            "已有 ${ApiPodRules.MAX_CONCURRENT_TASKS} 个任务运行中，请稍后再继续查询",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                }
+
+                ImageTaskStatus.COMPLETED -> {
+                    task.image?.let { image ->
+                        Image(
+                            bitmap = image.asImageBitmap(),
+                            contentDescription = "第 ${task.id} 个生成结果",
+                            contentScale = ContentScale.Fit,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .heightIn(max = 460.dp)
+                                .clip(RoundedCornerShape(12.dp))
+                                .clickable { onPreview(image) }
+                        )
+                    }
+                    val meta = buildString {
+                        append("点击图片可全屏缩放")
+                        task.costUsd?.let { append(" · 平台结算：$" + it.toString()) }
+                        if (task.savedToGallery) append(" · 已保存到相册")
+                    }
+                    Text(meta, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                        TextButton(onClick = onUseAsReference) { Text("继续编辑") }
+                        TextButton(onClick = onSave, enabled = !saving) {
+                            Text(if (saving) "保存中…" else if (task.savedToGallery) "再次保存" else "保存图片")
                         }
+                        TextButton(onClick = onReusePrompt) { Text("复用提示词") }
+                        TextButton(onClick = onRemove) { Text("移除") }
                     }
-                    if (state.result != null) {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Checkbox(checked = state.continueEditing, onCheckedChange = onContinue, enabled = editingEnabled)
-                            Text("继续编辑上一张结果", style = MaterialTheme.typography.bodySmall)
-                        }
-                    }
-                    Text(when {
-                        pendingTask -> "原任务已保留，请继续查询或处理原任务。"
-                        state.continueEditing && state.result != null -> "本次参考：上一张生成结果"
-                        state.reference != null -> "本次参考：已选图片"
-                        else -> "本次参考：无（文生图）"
-                    }, style = MaterialTheme.typography.labelSmall)
-                    Text(apiPodModel + " · 约 $" + apiPodEstimate + "/次 · 以平台结算为准", style = MaterialTheme.typography.labelSmall)
-                    if (!hasKey) TextButton(onClick = { showSettings = true }) { Text("先设置 APIPod Key") }
-                    OutlinedTextField(state.prompt, onPrompt, placeholder = { Text("描述画面或修改要求…") },
-                        minLines = 1, maxLines = 4, enabled = editingEnabled,
-                        shape = RoundedCornerShape(18.dp), modifier = Modifier.fillMaxWidth())
-                    if (state.reference == null) {
-                        OutlinedButton(onClick = onChoose, enabled = editingEnabled, modifier = Modifier.fillMaxWidth()) { Text("添加参考图") }
-                    }
-                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
-                        Button(onClick = onGenerate, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp), enabled = !state.busy && hasKey && (pendingTask || state.prompt.isNotBlank()),
-                            shape = RoundedCornerShape(24.dp)) { Text(if (state.busy) "处理中" else if (pendingTask) "继续查询" else "生成 · $" + apiPodEstimate) }
+                }
+
+                ImageTaskStatus.FAILED -> {
+                    Text(
+                        task.statusText ?: "生成失败",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.error
+                    )
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                        TextButton(onClick = onReusePrompt) { Text("填回输入框") }
+                        TextButton(onClick = onRemove) { Text("移除") }
                     }
                 }
             }

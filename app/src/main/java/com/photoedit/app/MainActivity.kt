@@ -55,8 +55,12 @@ class MainActivity : ComponentActivity() {
                 val videoPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {
                     if (it) dressChangeViewModel.saveVideo()
                 }
-                val aiPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {
-                    if (it) aiViewModel.saveImage() else aiViewModel.permissionDenied()
+                var pendingSaveTaskId by remember { mutableStateOf<Long?>(null) }
+                val aiPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+                    val taskId = pendingSaveTaskId
+                    pendingSaveTaskId = null
+                    if (granted && taskId != null) aiViewModel.saveTaskImage(taskId)
+                    else if (!granted) aiViewModel.permissionDenied()
                 }
                 val keyboardVisible = WindowInsets.ime.getBottom(LocalDensity.current) > 0
                 Scaffold(bottomBar = {
@@ -68,17 +72,34 @@ class MainActivity : ComponentActivity() {
                         }, onGrid = homeViewModel::selectGrid, onSplit = homeViewModel::split, onSave = {
                             if (needsStoragePermission()) gridPermission.launch(Manifest.permission.WRITE_EXTERNAL_STORAGE)
                             else homeViewModel.save()
-                        }) else if (tab == 1) AiScreen(ai, aiViewModel::prompt, onChoose = {
+                        }) else if (tab == 1) AiScreen(
+                            state = ai,
+                            onPrompt = aiViewModel::prompt,
+                            onChoose = {
                                 referencePicker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
-                            }, onRemove = aiViewModel::removeReference, onGenerate = aiViewModel::generate, onSaveImage = {
-                                if (needsStoragePermission()) aiPermission.launch(Manifest.permission.WRITE_EXTERNAL_STORAGE)
-                                else aiViewModel.saveImage()
-                            }, onNewSession = aiViewModel::newSession, onUseTurn = aiViewModel::useTurn,
-                            onContinue = aiViewModel::setContinueEditing,
-                            onApiPodKey = aiViewModel::apiPodKey, onSaveApiPodKey = aiViewModel::saveApiPodKey,
-                            onClearApiPodKey = aiViewModel::clearApiPodKey, onApiPodPro = aiViewModel::apiPodPro,
-                            onStopApiPodWaiting = aiViewModel::stopApiPodWaiting,
-                            onAbandonApiPodTracking = aiViewModel::abandonApiPodTracking) else if (tab == 3) DressChangeScreen(dressChange, onChoose = {
+                            },
+                            onRemove = aiViewModel::removeReference,
+                            onGenerate = aiViewModel::generate,
+                            onSaveTask = { taskId ->
+                                if (needsStoragePermission()) {
+                                    pendingSaveTaskId = taskId
+                                    aiPermission.launch(Manifest.permission.WRITE_EXTERNAL_STORAGE)
+                                } else {
+                                    aiViewModel.saveTaskImage(taskId)
+                                }
+                            },
+                            onClearTasks = aiViewModel::clearFinishedTasks,
+                            onUseTask = aiViewModel::useTaskAsReference,
+                            onReusePrompt = aiViewModel::reusePrompt,
+                            onRemoveTask = aiViewModel::removeTask,
+                            onResumeTask = aiViewModel::resumeTask,
+                            onStopTask = aiViewModel::stopTask,
+                            onAbandonTask = aiViewModel::abandonTask,
+                            onApiPodKey = aiViewModel::apiPodKey,
+                            onSaveApiPodKey = aiViewModel::saveApiPodKey,
+                            onClearApiPodKey = aiViewModel::clearApiPodKey,
+                            onApiPodPro = aiViewModel::apiPodPro
+                        ) else if (tab == 3) DressChangeScreen(dressChange, onChoose = {
                             dressPicker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
                         }, onMove = dressChangeViewModel::move, onRemove = dressChangeViewModel::remove, onExport = dressChangeViewModel::export, onSave = {
                             if (needsStoragePermission()) videoPermission.launch(Manifest.permission.WRITE_EXTERNAL_STORAGE)
@@ -86,7 +107,7 @@ class MainActivity : ComponentActivity() {
                         })
                         else ChatScreen(chat, chatViewModel::token, chatViewModel::saveKey, chatViewModel::clearKey,
                                 chatViewModel::input, chatViewModel::mode, chatViewModel::send, chatViewModel::clearChat, chatViewModel::regenerateLast,
-                                canUsePrompt = !ai.busy && !ai.apiPodPending, onUsePrompt = { prompt ->
+                                canUsePrompt = !ai.initializing, onUsePrompt = { prompt ->
                                     aiViewModel.prompt(prompt)
                                     tab = 1
                                 }, onProvider = chatViewModel::provider, onModel = chatViewModel::model,

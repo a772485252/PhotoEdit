@@ -4,6 +4,7 @@ object ApiPodRules {
     const val STANDARD = "z-image-spicy"
     const val PRO = "z-image-spicy-pro"
     const val EDIT = "qwen-image-edit-spicy"
+    const val MAX_CONCURRENT_TASKS = 4
     fun model(hasReference: Boolean, pro: Boolean) = if (hasReference) EDIT else if (pro) PRO else STANDARD
     fun estimate(hasReference: Boolean, pro: Boolean) = if (hasReference) "0.04" else if (pro) "0.025" else "0.015"
     fun validateKey(key: String) {
