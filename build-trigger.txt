@@ -1,1 +1,1 @@
-2026-12-15 v0.9.44 full build requested: Seedream 5.5 Spicy route and 1-tap AI image model switcher.
+2026-12-15 v0.9.45 full build requested: restore reference image on failed task reuse and minor AI screen layout polish.

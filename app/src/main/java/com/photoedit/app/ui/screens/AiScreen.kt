@@ -56,7 +56,7 @@ fun AiScreen(
     onSaveTask: (Long) -> Unit,
     onClearTasks: () -> Unit,
     onUseTask: (Long) -> Unit,
-    onReusePrompt: (Long) -> Unit,
+    onReusePrompt: (Long, Boolean) -> Unit,
     onRemoveTask: (Long) -> Unit,
     onResumeTask: (Long) -> Unit,
     onStopTask: (Long) -> Unit,
@@ -253,7 +253,7 @@ fun AiScreen(
                         onPreview = { enlargedResult = it },
                         onUseAsReference = { onUseTask(task.id) },
                         onSave = { onSaveTask(task.id) },
-                        onReusePrompt = { onReusePrompt(task.id) },
+                        onReusePrompt = { includeRef -> onReusePrompt(task.id, includeRef) },
                         onRemove = { onRemoveTask(task.id) },
                         onStop = { onStopTask(task.id) },
                         onResume = { onResumeTask(task.id) },
@@ -304,9 +304,10 @@ fun AiScreen(
                     }
                     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                         Text(
-                            "${if (hasReference) "参考图编辑" else "文生图"} · $apiPodModel · 约 \$$apiPodEstimate/次（以平台结算为准）",
+                            "${if (hasReference) "参考图" else "文生图"} · $apiPodModel · 约 \$$apiPodEstimate（结算为准）",
                             style = MaterialTheme.typography.labelSmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 2,
                             modifier = Modifier.weight(1f)
                         )
                         TextButton(
@@ -379,7 +380,7 @@ private fun ImageTaskCard(
     onPreview: (Bitmap) -> Unit,
     onUseAsReference: () -> Unit,
     onSave: () -> Unit,
-    onReusePrompt: () -> Unit,
+    onReusePrompt: (Boolean) -> Unit,
     onRemove: () -> Unit,
     onStop: () -> Unit,
     onResume: () -> Unit,
@@ -450,7 +451,7 @@ private fun ImageTaskCard(
                         style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
-                    TextButton(onClick = onStop, contentPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp)) {
+                    TextButton(onClick = onStop, contentPadding = PaddingValues(horizontal = 0.dp, vertical = 0.dp)) {
                         Text("停止本机等待")
                     }
                 }
@@ -493,13 +494,13 @@ private fun ImageTaskCard(
                         if (task.savedToGallery) append(" · 已保存到相册")
                     }
                     Text(meta, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    FlowRow(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                        TextButton(onClick = onUseAsReference) { Text("继续编辑") }
-                        TextButton(onClick = onSave, enabled = !saving) {
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                        TextButton(onClick = onUseAsReference, contentPadding = PaddingValues(horizontal = 0.dp, vertical = 0.dp)) { Text("继续编辑") }
+                        TextButton(onClick = onSave, enabled = !saving, contentPadding = PaddingValues(horizontal = 0.dp, vertical = 0.dp)) {
                             Text(if (saving) "保存中…" else if (task.savedToGallery) "再次保存" else "保存图片")
                         }
-                        TextButton(onClick = onReusePrompt) { Text("复用提示词") }
-                        TextButton(onClick = onRemove) { Text("移除") }
+                        TextButton(onClick = { onReusePrompt(false) }, contentPadding = PaddingValues(horizontal = 0.dp, vertical = 0.dp)) { Text("复用提示词") }
+                        TextButton(onClick = onRemove, contentPadding = PaddingValues(horizontal = 0.dp, vertical = 0.dp)) { Text("移除") }
                     }
                 }
 
@@ -509,9 +510,11 @@ private fun ImageTaskCard(
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.error
                     )
-                    FlowRow(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                        TextButton(onClick = onReusePrompt) { Text("填回输入框") }
-                        TextButton(onClick = onRemove) { Text("移除") }
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                        TextButton(onClick = { onReusePrompt(task.referenceUsed) }, contentPadding = PaddingValues(horizontal = 0.dp, vertical = 0.dp)) {
+                            Text(if (task.referenceUsed) "填回图文" else "填回输入框")
+                        }
+                        TextButton(onClick = onRemove, contentPadding = PaddingValues(horizontal = 0.dp, vertical = 0.dp)) { Text("移除") }
                     }
                 }
             }

@@ -68,6 +68,7 @@ class AiViewModel(application: Application) : AndroidViewModel(application) {
     private val gallery = GalleryWriter(application)
     private val pendingOperations = mutableMapOf<Long, ApiPodOperation>()
     private val activeJobs = mutableMapOf<Long, Job>()
+    private val taskReferences = mutableMapOf<Long, Bitmap>()
     private var activeForegroundTasks = 0
     private var nextTaskId = 1L
 
@@ -165,20 +166,31 @@ class AiViewModel(application: Application) : AndroidViewModel(application) {
         _state.update { it.copy(reference = image, referenceLabel = "参考：#${task.id} 结果", message = "已将 #${task.id} 设为参考图，输入修改要求后点击生成") }
     }
 
-    fun reusePrompt(taskId: Long) {
+    fun reusePrompt(taskId: Long, includeReference: Boolean = false) {
         val task = _state.value.tasks.firstOrNull { it.id == taskId } ?: return
-        _state.update { it.copy(prompt = task.prompt.take(4000), message = null) }
+        val restoredRef = if (includeReference) taskReferences[taskId] else null
+        _state.update {
+            it.copy(
+                prompt = task.prompt.take(4000),
+                reference = restoredRef ?: it.reference,
+                referenceLabel = if (restoredRef != null) "已恢复 #${task.id} 参考图" else it.referenceLabel,
+                message = if (restoredRef != null) "已将 #${task.id} 的提示词和参考图填回输入框" else null
+            )
+        }
     }
 
     fun removeTask(taskId: Long) {
         val task = _state.value.tasks.firstOrNull { it.id == taskId } ?: return
         if (task.status == ImageTaskStatus.RUNNING || task.status == ImageTaskStatus.PENDING) return
+        taskReferences.remove(taskId)
         _state.update { it.copy(tasks = it.tasks.filterNot { item -> item.id == taskId }) }
     }
 
     fun clearFinishedTasks() {
         val state = _state.value
         val kept = state.tasks.filter { it.status == ImageTaskStatus.RUNNING || it.status == ImageTaskStatus.PENDING }
+        val keptIds = kept.map { it.id }.toSet()
+        taskReferences.keys.retainAll(keptIds)
         if (kept.isEmpty()) {
             nextTaskId = 1L
             _state.update { it.copy(tasks = emptyList(), prompt = "", reference = null, referenceLabel = null, message = null) }
@@ -209,6 +221,7 @@ class AiViewModel(application: Application) : AndroidViewModel(application) {
 
         val taskId = nextTaskId++
         val reference = state.reference
+        if (reference != null) taskReferences[taskId] = reference
         val hasReference = reference != null
         val routeSnapshot = state.imageRoute
         val model = ApiPodRules.model(routeSnapshot, hasReference)

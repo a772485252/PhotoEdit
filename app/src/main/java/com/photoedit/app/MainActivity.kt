@@ -90,7 +90,7 @@ class MainActivity : ComponentActivity() {
                             },
                             onClearTasks = aiViewModel::clearFinishedTasks,
                             onUseTask = aiViewModel::useTaskAsReference,
-                            onReusePrompt = aiViewModel::reusePrompt,
+                            onReusePrompt = { taskId, includeRef -> aiViewModel.reusePrompt(taskId, includeRef) },
                             onRemoveTask = aiViewModel::removeTask,
                             onResumeTask = aiViewModel::resumeTask,
                             onStopTask = aiViewModel::stopTask,
