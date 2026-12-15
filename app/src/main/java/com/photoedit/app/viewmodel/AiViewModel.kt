@@ -294,12 +294,15 @@ class AiViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun stopTask(taskId: Long) {
-        activeJobs[taskId]?.cancel()
+        val job = activeJobs[taskId] ?: return
+        updateTask(taskId) { it.copy(statusText = "正在停止本机等待…") }
+        job.cancel()
     }
 
     fun abandonTask(taskId: Long) {
         if (activeJobs.containsKey(taskId)) return
         pendingOperations.remove(taskId)
+        taskReferences.remove(taskId)
         updateTask(taskId) {
             it.copy(
                 status = ImageTaskStatus.FAILED,
@@ -336,6 +339,7 @@ class AiViewModel(application: Application) : AndroidViewModel(application) {
             updateTask(taskId) { it.copy(statusText = progress) }
         }
         pendingOperations.remove(taskId)
+        taskReferences.remove(taskId)
         updateTask(taskId) {
             it.copy(
                 status = ImageTaskStatus.COMPLETED,
@@ -438,7 +442,7 @@ class AiViewModel(application: Application) : AndroidViewModel(application) {
         if (activeForegroundTasks == 0) {
             GenerationForegroundService.stop(getApplication())
         } else {
-            runCatching { GenerationForegroundService.start(getApplication(), activeForegroundTasks) }
+            runCatching { GenerationForegroundService.updateCount(getApplication(), activeForegroundTasks) }
         }
     }
 

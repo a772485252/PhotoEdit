@@ -1,1 +1,1 @@
-2026-12-15 v0.9.45 full build requested: restore reference image on failed task reuse and minor AI screen layout polish.
+2026-12-15 v0.9.46 full build requested: fix background foreground-service notification updates, release completed reference memory, and immediate stop-wait feedback.

@@ -27,12 +27,13 @@ class GenerationForegroundService : Service() {
             setReferenceCounted(false)
             acquire(30 * 60 * 1000L)
         }
-        startForeground(NOTIFICATION_ID, buildNotification())
+        startForeground(NOTIFICATION_ID, buildNotification(this))
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         val count = intent?.getIntExtra(EXTRA_ACTIVE_COUNT, 1)?.coerceAtLeast(1) ?: 1
-        startForeground(NOTIFICATION_ID, buildNotification(count))
+        refreshWakeLock()
+        startForeground(NOTIFICATION_ID, buildNotification(this, count))
         return START_NOT_STICKY
     }
     override fun onBind(intent: Intent?): IBinder? = null
@@ -41,6 +42,10 @@ class GenerationForegroundService : Service() {
         wakeLock?.let { if (it.isHeld) it.release() }
         wakeLock = null
         super.onDestroy()
+    }
+
+    private fun refreshWakeLock() {
+        wakeLock?.acquire(30 * 60 * 1000L)
     }
 
     private fun createNotificationChannel() {
@@ -53,50 +58,55 @@ class GenerationForegroundService : Service() {
         }
     }
 
-    private fun buildNotification(activeCount: Int = 1): Notification {
-        val openApp = PendingIntent.getActivity(
-            this, 0,
-            Intent(this, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP),
-            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
-        )
-        val title = if (activeCount > 1) "PhotoEdit 图片生成中（$activeCount 个任务）" else "PhotoEdit 图片生成中"
-        val text = if (activeCount > 1) {
-            "正在同时等待 $activeCount 个云端图片任务；完成后回到应用预览，不会自动保存到相册"
-        } else {
-            "正在等待云端结果；完成后回到应用预览，不会自动保存到相册"
-        }
-        return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-            Notification.Builder(this, CHANNEL_ID)
-                .setSmallIcon(android.R.drawable.ic_menu_gallery)
-                .setContentTitle(title)
-                .setContentText(text)
-                .setContentIntent(openApp)
-                .setCategory(Notification.CATEGORY_PROGRESS)
-                .setOngoing(true)
-                .setOnlyAlertOnce(true)
-                .build()
-        } else {
-            @Suppress("DEPRECATION")
-            Notification.Builder(this)
-                .setSmallIcon(android.R.drawable.ic_menu_gallery)
-                .setContentTitle(title)
-                .setContentText(text)
-                .setContentIntent(openApp)
-                .setOngoing(true)
-                .build()
-        }
-    }
-
     companion object {
         private const val CHANNEL_ID = "photoedit_image_generation"
         private const val NOTIFICATION_ID = 4201
         private const val EXTRA_ACTIVE_COUNT = "active_count"
+
+        private fun buildNotification(context: Context, activeCount: Int = 1): Notification {
+            val openApp = PendingIntent.getActivity(
+                context, 0,
+                Intent(context, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP),
+                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+            )
+            val title = if (activeCount > 1) "PhotoEdit 图片生成中（$activeCount 个任务）" else "PhotoEdit 图片生成中"
+            val text = if (activeCount > 1) {
+                "正在同时等待 $activeCount 个云端图片任务；完成后回到应用预览，不会自动保存到相册"
+            } else {
+                "正在等待云端结果；完成后回到应用预览，不会自动保存到相册"
+            }
+            return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                Notification.Builder(context, CHANNEL_ID)
+                    .setSmallIcon(android.R.drawable.ic_menu_gallery)
+                    .setContentTitle(title)
+                    .setContentText(text)
+                    .setContentIntent(openApp)
+                    .setCategory(Notification.CATEGORY_PROGRESS)
+                    .setOngoing(true)
+                    .setOnlyAlertOnce(true)
+                    .build()
+            } else {
+                @Suppress("DEPRECATION")
+                Notification.Builder(context)
+                    .setSmallIcon(android.R.drawable.ic_menu_gallery)
+                    .setContentTitle(title)
+                    .setContentText(text)
+                    .setContentIntent(openApp)
+                    .setOngoing(true)
+                    .build()
+            }
+        }
 
         fun start(context: Context, activeCount: Int = 1) {
             val intent = Intent(context, GenerationForegroundService::class.java)
                 .putExtra(EXTRA_ACTIVE_COUNT, activeCount.coerceAtLeast(1))
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) context.startForegroundService(intent)
             else context.startService(intent)
+        }
+
+        fun updateCount(context: Context, activeCount: Int) {
+            val manager = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+            manager.notify(NOTIFICATION_ID, buildNotification(context, activeCount.coerceAtLeast(1)))
         }
 
         fun stop(context: Context) {
