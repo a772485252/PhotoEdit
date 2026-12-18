@@ -11,6 +11,9 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -29,19 +32,22 @@ import kotlinx.coroutines.withContext
 fun DressChangeScreen(
     state: DressChangeUiState,
     onChoose: () -> Unit,
+    onChooseMusic: () -> Unit,
+    onResetMusic: () -> Unit,
+    onStartSeconds: (String) -> Unit,
     onMove: (Int, Int) -> Unit,
     onRemove: (Int) -> Unit,
     onExport: () -> Unit,
     onSave: () -> Unit
 ) {
-    val editingEnabled = !state.exporting && !state.saving
+    val editingEnabled = !state.busy
     BoxWithConstraints(Modifier.fillMaxSize()) {
         val actionMaxHeight = maxHeight * 0.4f
         Column(Modifier.fillMaxSize()) {
             LazyColumn(Modifier.weight(1f).fillMaxWidth(), contentPadding = PaddingValues(16.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 item {
-                    ScreenHeading("变装视频", "照片按顺序切换，配合原创电子节奏 · 本地制作")
+                    ScreenHeading("合成视频", "按照片顺序播放 · 本地合成")
                 }
                 item {
                     OutlinedButton(onClick = onChoose, enabled = editingEnabled, modifier = Modifier.fillMaxWidth()) {
@@ -52,6 +58,25 @@ fun DressChangeScreen(
                     Text(state.timeline?.let { "${state.photos.size} 张照片 · ${it.durationMs / 1000} 秒 · 按下方顺序播放" }
                         ?: "至少选择两张照片，再调整播放顺序。", style = MaterialTheme.typography.bodyMedium)
                     state.message?.let { Text(it, style = MaterialTheme.typography.bodyMedium) }
+                }
+                item {
+                    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Text("背景音乐", style = MaterialTheme.typography.titleSmall)
+                        Text(state.music?.name ?: "未选择音乐，视频将静音", maxLines = 2, overflow = TextOverflow.Ellipsis,
+                            style = MaterialTheme.typography.bodyMedium)
+                        OutlinedButton(onClick = onChooseMusic, enabled = editingEnabled,
+                            modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) {
+                            Text(if (state.music == null) "选择本地音乐" else "更换音乐")
+                        }
+                        state.music?.let { music ->
+                            OutlinedTextField(value = music.startSeconds, onValueChange = onStartSeconds,
+                                label = { Text("起播时间（秒）") }, placeholder = { Text("0") },
+                                supportingText = { Text("从指定位置截取到视频结束，时长不足时循环该片段。") },
+                                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                                enabled = editingEnabled, singleLine = true, modifier = Modifier.fillMaxWidth())
+                            TextButton(onClick = onResetMusic, enabled = editingEnabled) { Text("移除音乐") }
+                        }
+                    }
                 }
                 itemsIndexed(state.photos, key = { _, uri -> uri.toString() }) { index, uri ->
                     OutlinedCard(Modifier.fillMaxWidth()) {
@@ -96,7 +121,7 @@ fun DressChangeScreen(
                     }
                 }
                 item {
-                    Text("配乐为原创合成节奏。视频先生成到本机缓存，点击保存后才进入相册。",
+                    Text("视频先生成到本机缓存，点击保存后才进入相册。",
                         style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
             }
@@ -116,7 +141,7 @@ fun DressChangeScreen(
                         TextButton(onClick = onExport, enabled = editingEnabled, modifier = Modifier.fillMaxWidth()) { Text("重新生成视频") }
                     } else {
                         Button(onClick = onExport, enabled = state.timeline != null && editingEnabled,
-                            modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) { Text("生成带节奏视频（测试版）") }
+                            modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) { Text("生成视频（测试版）") }
                     }
                 }
             }

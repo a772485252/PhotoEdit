@@ -5,22 +5,20 @@ import android.media.MediaCodecInfo
 import android.media.MediaExtractor
 import android.media.MediaFormat
 import android.media.MediaMuxer
-import com.photoedit.app.domain.DressChangeBeatAudio
 import com.photoedit.app.domain.DressChangeTimeline
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import java.io.File
 import java.nio.ByteBuffer
-import java.nio.ByteOrder
 
-/** Encodes original offline PCM beats to AAC and remuxes with the finished AVC MP4. */
+/** Encodes selected PCM to AAC and remuxes with the finished AVC MP4. */
 object DressChangeAudioMuxer {
-    suspend fun addOriginalBeat(silentVideo: File, timeline: DressChangeTimeline): File {
+    internal suspend fun addMusic(silentVideo: File, timeline: DressChangeTimeline, clip: MusicClip): File {
         require(silentVideo.isFile && silentVideo.length() > 0)
-        val audio = File(silentVideo.parentFile, silentVideo.nameWithoutExtension + "_beat.m4a")
+        val audio = File(silentVideo.parentFile, silentVideo.nameWithoutExtension + "_music.m4a")
         val combined = File(silentVideo.parentFile, silentVideo.nameWithoutExtension + "_audio.mp4")
         try {
-            encodeAudio(audio, timeline)
+            encodeAudio(audio, timeline, clip)
             remux(silentVideo, audio, combined)
             check(combined.length() > 0L) { "音画合成失败" }
             return combined
@@ -32,13 +30,16 @@ object DressChangeAudioMuxer {
         }
     }
 
-    private suspend fun encodeAudio(output: File, timeline: DressChangeTimeline) {
+    private suspend fun encodeAudio(output: File, timeline: DressChangeTimeline, clip: MusicClip) {
+        val rate = clip.rate
+        val channels = clip.channels
+        val frameBytes = channels * 2
         val codec = MediaCodec.createEncoderByType(MediaFormat.MIMETYPE_AUDIO_AAC)
         var muxer: MediaMuxer? = null
         var started = false
         var muxStarted = false
         try {
-            val format = MediaFormat.createAudioFormat(MediaFormat.MIMETYPE_AUDIO_AAC, DressChangeBeatAudio.SAMPLE_RATE, 1).apply {
+            val format = MediaFormat.createAudioFormat(MediaFormat.MIMETYPE_AUDIO_AAC, rate, channels).apply {
                 setInteger(MediaFormat.KEY_AAC_PROFILE, MediaCodecInfo.CodecProfileLevel.AACObjectLC)
                 setInteger(MediaFormat.KEY_BIT_RATE, 128_000)
                 setInteger(MediaFormat.KEY_MAX_INPUT_SIZE, 16384)
@@ -47,7 +48,7 @@ object DressChangeAudioMuxer {
             codec.start()
             started = true
             muxer = MediaMuxer(output.absolutePath, MediaMuxer.OutputFormat.MUXER_OUTPUT_MPEG_4)
-            val totalSamples = (timeline.durationMs * DressChangeBeatAudio.SAMPLE_RATE / 1000L).toInt()
+            val totalSamples = (timeline.durationMs * rate / 1000L).toInt()
             var sent = 0
             var eos = false
             var done = false
@@ -60,14 +61,13 @@ object DressChangeAudioMuxer {
                     if (inputIndex >= 0) {
                         val input = requireNotNull(codec.getInputBuffer(inputIndex))
                         input.clear()
-                        val count = minOf(4096, input.remaining() / 2, totalSamples - sent)
+                        val count = minOf(4096, input.remaining() / frameBytes, totalSamples - sent)
                         if (count > 0) {
-                            input.order(ByteOrder.LITTLE_ENDIAN)
-                            for (value in DressChangeBeatAudio.samples(timeline, sent, count)) input.putShort(value)
-                            codec.queueInputBuffer(inputIndex, 0, count * 2, sent * 1_000_000L / DressChangeBeatAudio.SAMPLE_RATE, 0)
+                            clip.writeFrames(input, sent, count)
+                            codec.queueInputBuffer(inputIndex, 0, count * frameBytes, sent * 1_000_000L / rate, 0)
                             sent += count
                         } else {
-                            codec.queueInputBuffer(inputIndex, 0, 0, sent * 1_000_000L / DressChangeBeatAudio.SAMPLE_RATE, MediaCodec.BUFFER_FLAG_END_OF_STREAM)
+                            codec.queueInputBuffer(inputIndex, 0, 0, sent * 1_000_000L / rate, MediaCodec.BUFFER_FLAG_END_OF_STREAM)
                             eos = true
                         }
                     }

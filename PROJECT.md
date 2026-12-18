@@ -30,8 +30,13 @@
      - **APIPod**: `grok-4.5`, `grok-4.6` (shares `apipod_private` encrypted key with image generation; classifies HTTP 503 `model_not_found` / no-channel routing errors separately).
      - **UncensoredLLM**: `glm-5.3-uncensored` (default), `glm-5.3-abliterated`, `deepseek-v4-pro-uncensored`, `gemma-4-31b-queen`, `glm-5.3-flash-abliterated` (uses `uncensoredllm_chat_private` encrypted key; public catalog prices checked 2026-11-26 shown as estimates; Alipay/WeChat Pay API funding documented, live behavior unverified).
    - `PromptGenerationForegroundService` provides screen-off continuation for active chat/novel sends. No automatic retries or cross-provider failover.
-4. **变装视频 (Offline Experimental Montage)**
-   - Multi-select 2–30 photos, reorder/remove, deterministic 8/12/15s beat timelines (`DressChangePlanner`), 720×1280 @ 30fps Ken Burns rendering (`DressChangeMotion` + `DressChangeFrameRenderer`), MediaCodec H.264 export + synthesized electronic rhythm AAC mux (`DressChangeBeatAudio` + `DressChangeAudioMuxer`), in-app preview, and explicit manual MediaStore gallery save (`Movies/PhotoEdit`). Codec/device compatibility remains to be verified on-device.
+4. **合成视频 (Offline Montage)**
+   - Select and reorder 2–30 photos for an 8/12/15s montage. DressChangePlanner controls photo timing, DressChangeMotion and DressChangeFrameRenderer render 720×1280 at 30 fps, and MediaCodec encodes H.264. Preview the MP4 and manually save it to Movies/PhotoEdit.
+   - Videos are silent by default. The system document picker adds optional local audio. DressChangeMusic decodes a bounded segment from the selected start second, and DressChangeAudioMuxer loops short clips and encodes AAC. Removing music restores silent output. No bundled soundtrack or online music importer.
+
+## Independent companion app
+- MusicDownloader/ is a standalone Gradle project for 音乐下载, package com.musicdownloader.app, ARM64 only. It is excluded from the PhotoEdit build. Its optional YouTube workflow runs yt-dlp and FFmpeg on the phone, saving MP3 files through MediaStore. PhotoEdit only reads files selected by the user. Douyin has no active implementation.
+- The separate music-downloader-apk.yml workflow is manual only. It uses its own app version, the existing fixed signing identity and a separate MusicDownloader artifact. Full mode runs tests and lint, quick mode skips both. Verify device compatibility and actual APK sizes after a requested build.
 
 ## Security, Privacy & Provider Selection
 - Credentials are entered on-device and stored locally with Android Keystore AES-GCM encryption in provider-isolated SharedPreferences namespaces; never commit keys, account identifiers, personal data, or signing material to source or docs.

@@ -4,7 +4,7 @@ Read the project-local [PhotoEdit UI skill](.agents/skills/photoedit-ui/SKILL.md
 
 ## Current shared patterns (2026-11-26)
 
-- Four fixed bottom destinations: split images, AI images, assistant and dress-change video. Hide navigation while the keyboard is open; preserve screen/ViewModel state on navigation. Parent consumes its Scaffold insets before child IME padding.
+- Four fixed bottom destinations: split images, AI images, assistant and 合成视频. Hide navigation while the keyboard is open; preserve screen/ViewModel state on navigation. Parent consumes its Scaffold insets before child IME padding.
 - Scroll image results, photo ordering and video preview within the content area. Keep task actions in a bounded, scrollable bottom area; do not fix a large preview below a shrinking photo list.
 - Use short page headings and a brief task subtitle. Use plain Chinese action names; photo move/remove actions occupy their own row rather than squeezing metadata.
 - AI images use APIPod only; no platform-switch control is needed. Future paid-provider entry points require verified API top-up support for Alipay or WeChat Pay under AGENTS.md.

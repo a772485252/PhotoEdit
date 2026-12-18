@@ -47,6 +47,9 @@ class MainActivity : ComponentActivity() {
                 val chat by chatViewModel.uiState.collectAsStateWithLifecycle()
                 val dressChange by dressChangeViewModel.uiState.collectAsStateWithLifecycle()
                 val dressPicker = rememberLauncherForActivityResult(ActivityResultContracts.PickMultipleVisualMedia(30)) { dressChangeViewModel.selectPhotos(it) }
+                val musicPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+                    if (uri != null) dressChangeViewModel.selectMusic(uri)
+                }
                 val picker = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { homeViewModel.onPhotoSelected(it) }
                 val referencePicker = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { aiViewModel.selectReference(it) }
                 val gridPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {
@@ -101,7 +104,10 @@ class MainActivity : ComponentActivity() {
                             onImageRoute = aiViewModel::selectImageRoute
                         ) else if (tab == 3) DressChangeScreen(dressChange, onChoose = {
                             dressPicker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
-                        }, onMove = dressChangeViewModel::move, onRemove = dressChangeViewModel::remove, onExport = dressChangeViewModel::export, onSave = {
+                        }, onChooseMusic = { musicPicker.launch(arrayOf("audio/*")) },
+                            onResetMusic = { dressChangeViewModel.selectMusic(null) },
+                            onStartSeconds = dressChangeViewModel::setStartSeconds,
+                            onMove = dressChangeViewModel::move, onRemove = dressChangeViewModel::remove, onExport = dressChangeViewModel::export, onSave = {
                             if (needsStoragePermission()) videoPermission.launch(Manifest.permission.WRITE_EXTERNAL_STORAGE)
                             else dressChangeViewModel.saveVideo()
                         })
